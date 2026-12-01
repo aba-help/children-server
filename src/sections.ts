@@ -15,6 +15,8 @@ export const SECTIONS = [
   { id: "readingTutor", column: "access_reading_tutor", title: "Самоучитель по чтению" },
   { id: "interactiveVerbs", column: "access_interactive_verbs", title: "Интерактивные глаголы" },
   { id: "mediaLibrary", column: "access_media_library", title: "Медиатека" },
+  // 2026-12-01: added after the per-section migration, so the existing users do not get it
+  { id: "umnyashki", column: "access_umnyashki", title: "Умняшки", closedForExisting: true },
 ] as const;
 
 export type SectionId = (typeof SECTIONS)[number]["id"];
@@ -71,6 +73,19 @@ export const PARTS: { id: string; section: SectionId; title: string; parent?: st
   { id: "mediaLibrary:ml-umnyashki-endings", section: "mediaLibrary", title: "Окончания", parent: "mediaLibrary:ml-umnyashki" },
   { id: "mediaLibrary:ml-umnyashki-verbs", section: "mediaLibrary", title: "Глаголы", parent: "mediaLibrary:ml-umnyashki" },
   { id: "mediaLibrary:ml-echo", section: "mediaLibrary", title: "Эхо" },
+  // 2026-12-01: every part of «Умняшки» is paid on its own
+  { id: "umnyashki:um-acquaintance", section: "umnyashki", title: "1 часть «Знакомство»" },
+  { id: "umnyashki:um-prepositions", section: "umnyashki", title: "2 часть «Предлоги»" },
+  { id: "umnyashki:um-endings", section: "umnyashki", title: "3 часть «Окончания»" },
+  { id: "umnyashki:um-verbs", section: "umnyashki", title: "4 часть «Глаголы»" },
 ];
 
 export const isPartId = (value: string) => PARTS.some((part) => part.id === value);
+
+/** «Умняшки - 2 часть «Предлоги»» for a part id, the section title for a section id. */
+export const accessTitle = (id: string) => {
+  const part = PARTS.find((item) => item.id === id);
+  const section = SECTIONS.find((item) => item.id === (part ? part.section : id));
+  if (!section) return id;
+  return part ? `${section.title} - ${part.title}` : section.title;
+};

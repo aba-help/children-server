@@ -307,8 +307,10 @@ export const ADMIN_PAGE = String.raw`<!doctype html>
   }
 
   function sectionTitle(id) {
-    var s = sections.filter(function (x) { return x.id === id; })[0];
-    return s ? s.title : id;
+    var p = parts.filter(function (x) { return x.id === id; })[0];
+    var s = sections.filter(function (x) { return x.id === (p ? p.section : id); })[0];
+    if (!s) return id;
+    return p ? s.title + " - " + p.title : s.title;
   }
 
   function renderRequests() {

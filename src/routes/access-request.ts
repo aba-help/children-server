@@ -9,7 +9,7 @@ import {
   setAccessRequestMailError,
   setAccessRequestStatus,
 } from "../models/access-request";
-import { SECTIONS, isSectionId } from "../sections";
+import { accessTitle, isPartId, isSectionId } from "../sections";
 
 /**
  * «ПОЛУЧИТЬ ДОСТУП» (client, 2026-11-16): name, e-mail, optional phone -> stored in
@@ -90,7 +90,8 @@ export async function createAccessRequest(req: Request, res: Response) {
   if (!name || name.length > 100) return res.status(400).json({ code: "name" });
   if (!EMAIL_RE.test(email) || email.length > 200) return res.status(400).json({ code: "email" });
   if (phone && !PHONE_RE.test(phone)) return res.status(400).json({ code: "phone" });
-  if (!isSectionId(section)) return res.status(400).json({ code: "section" });
+  // a section id, or a part paid on its own («Умняшки» parts: "umnyashki:um-endings")
+  if (!isSectionId(section) && !isPartId(section)) return res.status(400).json({ code: "section" });
 
   const challengeError = checkChallenge(body.token, body.answer);
   if (challengeError) return res.status(400).json({ code: challengeError });
@@ -104,7 +105,7 @@ export async function createAccessRequest(req: Request, res: Response) {
     res.status(201).json({ ok: true });
 
     // the mail does not hold up the answer; a failure is kept and shown on the admin page
-    const sectionTitle = SECTIONS.find((item) => item.id === section)?.title ?? section;
+    const sectionTitle = accessTitle(section);
     sendAdminMail({
       subject: `АВАша: заявка на доступ - ${sectionTitle}`,
       replyTo: email,
@@ -117,7 +118,7 @@ export async function createAccessRequest(req: Request, res: Response) {
         `Раздел: ${sectionTitle}`,
         `Язык приложения: ${lang === "en" ? "английский" : "русский"}`,
         "",
-        "Все заявки: https://children-server-767y.onrender.com/admin",
+        `Все заявки: ${(process.env.PRODUCTION_URL || "https://app.filistovich.com").replace(/\/$/, "")}/admin`,
       ].join("\n"),
     })
       .then((sent) => setAccessRequestMailError(request.id, sent ? null : "mail is not set up"))

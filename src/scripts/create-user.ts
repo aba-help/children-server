@@ -5,6 +5,7 @@ import "dotenv/config";
 import crypto from "crypto";
 import { db, initDb } from "../db";
 import { findUserByEmail, insertUser } from "../models/user";
+import { hashPassword } from "../passwords";
 
 async function main() {
 	const [email, password, ...nameParts] = process.argv.slice(2);
@@ -24,7 +25,7 @@ async function main() {
 	await insertUser({
 		id: crypto.randomUUID(),
 		email: normalizedEmail,
-		password,
+		password: hashPassword(password),
 		user_name: nameParts.join(" ") || normalizedEmail.split("@")[0],
 		avatar: "https://cdn-icons-png.flaticon.com/512/3135/3135715.png",
 		open_categories: [],

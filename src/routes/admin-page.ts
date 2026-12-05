@@ -111,6 +111,10 @@ export const ADMIN_PAGE = String.raw`<!doctype html>
     <p class="status">Новый пользователь создаётся без открытых разделов. Галочка - раздел открыт пользователю: все его платные части доступны. Изменения сохраняются сразу.
       Суперадмины видят всё всегда.
       В Макатопе и Медиатеке можно открыть отдельные категории и альбомы: кнопка «категории и альбомы» у пользователя.</p>
+    <details id="authLog" class="card">
+      <summary><b>Журнал входов</b> <span class="mailNote">последние 300: кто, когда, с какого IP и устройства</span></summary>
+      <div class="wrap"><table id="authTable"></table></div>
+    </details>
   </section>
 </main>
 <script>
@@ -407,6 +411,29 @@ export const ADMIN_PAGE = String.raw`<!doctype html>
       })
       .catch(function (err) { if (err.message !== "auth") setStatus("Ошибка: " + err.message); });
   }
+
+  // sign-in log (GET /admin/api/auth-log), loaded when opened
+  $("authLog").addEventListener("toggle", function () {
+    if (!$("authLog").open) return;
+    var table = $("authTable");
+    table.textContent = "";
+    api("GET", "/admin/api/auth-log").then(function (data) {
+      var head = el("tr");
+      ["Когда", "Событие", "Email", "Результат", "IP", "Устройство"].forEach(function (h) { head.appendChild(el("th", {}, h)); });
+      table.appendChild(head);
+      (data.entries || []).forEach(function (e) {
+        var tr = el("tr");
+        tr.appendChild(el("td", {}, new Date(e.created_at).toLocaleString("ru-RU")));
+        tr.appendChild(el("td", {}, (e.event === "register" ? "регистрация" : "вход") + (e.is_super_admin ? " (суперадмин)" : "")));
+        tr.appendChild(el("td", {}, e.email));
+        tr.appendChild(el("td", {}, e.success ? "успешно" : "неверный пароль"));
+        tr.appendChild(el("td", {}, e.ip || ""));
+        tr.appendChild(el("td", { style: "white-space:normal;font-size:12px" }, e.user_agent || ""));
+        table.appendChild(tr);
+      });
+      if (!(data.entries || []).length) table.appendChild(el("tr", {}, "Пока пусто"));
+    }).catch(function (err) { if (err.message !== "auth") table.textContent = "Ошибка: " + err.message; });
+  });
 
   $("login").addEventListener("submit", function (event) {
     event.preventDefault();

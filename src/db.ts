@@ -106,6 +106,22 @@ export async function initDb() {
   `);
 
 	console.log("✅ payments table ensured");
+
+	// sign-in log (src/auth-log.ts)
+	await db.query(`
+    CREATE TABLE IF NOT EXISTS auth_log (
+      id BIGSERIAL PRIMARY KEY,
+      event TEXT NOT NULL,
+      user_id UUID,
+      email TEXT NOT NULL,
+      success BOOLEAN NOT NULL,
+      is_super_admin BOOLEAN NOT NULL DEFAULT false,
+      ip TEXT,
+      user_agent TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )
+  `);
+	await db.query(`CREATE INDEX IF NOT EXISTS auth_log_created_at ON auth_log (created_at DESC)`);
 }
 
 export async function query<T extends QueryResultRow = QueryResultRow>(

@@ -122,6 +122,15 @@ export async function initDb() {
     )
   `);
 	await db.query(`CREATE INDEX IF NOT EXISTS auth_log_created_at ON auth_log (created_at DESC)`);
+	// one-time codes for the super admin sign-in to the admin page (src/routes/admin-login.ts)
+	await db.query(`
+    CREATE TABLE IF NOT EXISTS admin_codes (
+      email TEXT PRIMARY KEY,
+      code_hash TEXT NOT NULL,
+      expires_at TIMESTAMPTZ NOT NULL,
+      attempts INT NOT NULL DEFAULT 0
+    )
+  `);
 }
 
 export async function query<T extends QueryResultRow = QueryResultRow>(

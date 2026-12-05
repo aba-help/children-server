@@ -13,13 +13,15 @@ export async function auth(req: Request, res: Response, next: NextFunction) {
 
   try {
     // Verify JWT token
-    const decoded = jwt.verify(token, JWT_SECRET) as { userId: string; email: string };
+    const decoded = jwt.verify(token, JWT_SECRET) as { userId: string; email: string; adm?: boolean };
     
     // Load user from database
     const user = await findUserById(decoded.userId);
     if (!user) return res.status(401).json({ message: "User not found" });
 
     (req as any).user = user;
+    // only the admin page sign-in (POST /admin/login) gives an admin token
+    (req as any).adminToken = decoded.adm === true;
     next();
   } catch (error) {
     if (error instanceof jwt.JsonWebTokenError) {

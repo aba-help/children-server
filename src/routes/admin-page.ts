@@ -81,7 +81,11 @@ export const ADMIN_PAGE = String.raw`<!doctype html>
     <h2>Вход для администратора</h2>
     <input id="email" type="email" placeholder="Email" autocomplete="username" required>
     <input id="password" type="password" placeholder="Пароль" autocomplete="current-password" required>
-    <button class="primary" type="submit">Войти</button>
+    <div id="codeStep" class="hidden">
+      <p style="margin:0 0 8px">Мы отправили код на вашу почту. Введите его:</p>
+      <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Код из письма">
+    </div>
+    <button class="primary" type="submit" id="loginButton">Войти</button>
     <div id="loginError" class="error"></div>
   </form>
 
@@ -424,9 +428,9 @@ export const ADMIN_PAGE = String.raw`<!doctype html>
       (data.entries || []).forEach(function (e) {
         var tr = el("tr");
         tr.appendChild(el("td", {}, new Date(e.created_at).toLocaleString("ru-RU")));
-        tr.appendChild(el("td", {}, (e.event === "register" ? "регистрация" : "вход") + (e.is_super_admin ? " (суперадмин)" : "")));
+        tr.appendChild(el("td", {}, ({ register: "регистрация", admin_login: "вход в админку", admin_code: "код из письма" }[e.event] || "вход") + (e.is_super_admin ? " (суперадмин)" : "")));
         tr.appendChild(el("td", {}, e.email));
-        tr.appendChild(el("td", {}, e.success ? "успешно" : "неверный пароль"));
+        tr.appendChild(el("td", {}, e.success ? "успешно" : (e.event === "admin_code" ? "неверный код" : "неверный пароль")));
         tr.appendChild(el("td", {}, e.ip || ""));
         tr.appendChild(el("td", { style: "white-space:normal;font-size:12px" }, e.user_agent || ""));
         table.appendChild(tr);
@@ -435,25 +439,60 @@ export const ADMIN_PAGE = String.raw`<!doctype html>
     }).catch(function (err) { if (err.message !== "auth") table.textContent = "Ошибка: " + err.message; });
   });
 
+  // sign-in: e-mail + password (POST /admin/login), then the code from the e-mail (POST /admin/verify)
+  var codeEmail = null;
+  function signedIn(data) {
+    token = data.token;
+    sessionStorage.setItem(TOKEN_KEY, token);
+    sessionStorage.setItem(EMAIL_KEY, data.email);
+    $("password").value = "";
+    $("code").value = "";
+    codeEmail = null;
+    $("codeStep").classList.add("hidden");
+    $("password").disabled = false;
+    $("email").disabled = false;
+    $("who").textContent = data.email;
+    return load();
+  }
+  function post(path, body) {
+    return fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+      .then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          if (!res.ok) {
+            var text = res.status === 403 ? "Нет прав администратора"
+              : data.message === "Wrong code" ? "Неверный код"
+              : data.message === "Code expired, sign in again" ? "Код устарел, войдите снова"
+              : res.status === 401 ? "Неверный email или пароль" : (data.message || "Ошибка входа");
+            var error = new Error(text);
+            error.restart = data.message === "Code expired, sign in again";
+            throw error;
+          }
+          return data;
+        });
+      });
+  }
   $("login").addEventListener("submit", function (event) {
     event.preventDefault();
     $("loginError").textContent = "";
-    fetch("/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: $("email").value.trim(), password: $("password").value })
-    }).then(function (res) {
-      return res.json().catch(function () { return {}; }).then(function (data) {
-        if (!res.ok) throw new Error(res.status === 401 ? "Неверный email или пароль" : (data.message || "Ошибка входа"));
-        if (!data.user || !data.user.isSuperAdmin) throw new Error("Нет прав администратора");
-        token = data.token;
-        sessionStorage.setItem(TOKEN_KEY, token);
-        sessionStorage.setItem(EMAIL_KEY, data.user.email);
-        $("password").value = "";
-        $("who").textContent = data.user.email;
-        return load();
-      });
-    }).catch(function (err) { $("loginError").textContent = err.message; });
+    var step = codeEmail
+      ? post("/admin/verify", { email: codeEmail, code: $("code").value.trim() }).then(signedIn)
+      : post("/admin/login", { email: $("email").value.trim(), password: $("password").value }).then(function (data) {
+          if (!data.codeRequired) return signedIn(data);
+          codeEmail = data.email;
+          $("codeStep").classList.remove("hidden");
+          $("password").disabled = true;
+          $("email").disabled = true;
+          $("code").focus();
+        });
+    step.catch(function (err) {
+      if (err.restart) {
+        codeEmail = null;
+        $("codeStep").classList.add("hidden");
+        $("password").disabled = false;
+        $("email").disabled = false;
+      }
+      $("loginError").textContent = err.message;
+    });
   });
 
   $("newUser").addEventListener("submit", function (event) {

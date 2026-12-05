@@ -23,9 +23,16 @@ export const mailConfigured = () =>
 
 type Mail = { subject: string; text: string; replyTo?: string };
 
+/** A mail API key is set (the sign-in codes of the super admin need only this). */
+export const mailKeySet = () => Boolean(process.env.RESEND_API_KEY || process.env.BREVO_API_KEY);
+
 /** Sends the mail to the admin; throws on an API error. Returns false when mail is not set up. */
-export async function sendAdminMail({ subject, text, replyTo }: Mail): Promise<boolean> {
-  const to = adminRecipients();
+export async function sendAdminMail(mail: Mail): Promise<boolean> {
+  return sendMail({ ...mail, to: adminRecipients() });
+}
+
+/** Sends the mail to the given addresses; throws on an API error. Returns false when mail is not set up. */
+export async function sendMail({ to, subject, text, replyTo }: Mail & { to: string[] }): Promise<boolean> {
   if (!to.length) return false;
 
   if (process.env.RESEND_API_KEY) {

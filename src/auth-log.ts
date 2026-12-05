@@ -5,7 +5,8 @@ import { query } from "./db";
  * Sign-in log (client, 2026-12-05): every login and registration, successful or not, with the
  * IP and the device (User-Agent). No passwords. The super admin sees it on the admin page.
  */
-export type AuthEvent = "login" | "register";
+// admin_login: e-mail + password on the admin page; admin_code: the code from the e-mail
+export type AuthEvent = "login" | "register" | "admin_login" | "admin_code";
 
 const clientIp = (req: Request) =>
   String(req.headers["x-forwarded-for"] ?? "").split(",")[0].trim() || req.socket.remoteAddress || "";

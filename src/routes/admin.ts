@@ -28,6 +28,10 @@ export function superAdminOnly(req: Request, res: Response, next: NextFunction) 
   if (!user || !isSuperAdminEmail(user.email)) {
     return res.status(403).json({ message: "Admins only" });
   }
+  // the token of the app (POST /login) is not enough: the admin page signs in by POST /admin/login
+  if (!(req as any).adminToken) {
+    return res.status(401).json({ message: "Admin sign-in required" });
+  }
   next();
 }
 

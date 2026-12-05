@@ -5,6 +5,8 @@ import { User } from "../types";
 import { findUserByEmail, findUserById, insertUser } from "../models/user";
 import { serializeUser } from "./serialize-user";
 import { JWT_SECRET, JWT_EXPIRES_IN } from "../config/jwt";
+import { hashPassword } from "../passwords";
+import { logAuth } from "../auth-log";
 
 export async function register(req: Request, res: Response) {
 	const { email, password, userName } = req.body;
@@ -24,7 +26,7 @@ export async function register(req: Request, res: Response) {
 		const user: Omit<User, "section_access" | "part_access"> = {
 			id: crypto.randomUUID(),
 			email,
-			password,
+			password: hashPassword(password),
 			user_name: userName || "John Doe",
 			avatar: "https://cdn-icons-png.flaticon.com/512/3135/3135715.png",
 			open_categories: [],
@@ -32,9 +34,8 @@ export async function register(req: Request, res: Response) {
 			created_at: now,
 		};
 
-		console.log("Creating user:", user);
-
 		await insertUser(user);
+		await logAuth(req, "register", email, true, user.id);
 		// read back: the section access columns come from their defaults (nothing open)
 		const created = (await findUserById(user.id)) as User;
 

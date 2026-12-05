@@ -12,6 +12,7 @@ import {
   adminCreateUser,
   adminDeleteUser,
   adminListUsers,
+  adminAuthLog,
   adminPage,
   adminSections,
   adminSetAccess,
@@ -58,6 +59,7 @@ app.patch("/me", auth, updateUser);
 app.get("/admin", adminPage);
 app.get("/admin/api/sections", auth, superAdminOnly, adminSections);
 app.get("/admin/api/users", auth, superAdminOnly, adminListUsers);
+app.get("/admin/api/auth-log", auth, superAdminOnly, adminAuthLog);
 app.post("/admin/api/users", auth, superAdminOnly, adminCreateUser);
 app.delete("/admin/api/users/:id", auth, superAdminOnly, adminDeleteUser);
 app.patch("/admin/api/users/:id/access", auth, superAdminOnly, adminSetAccess);

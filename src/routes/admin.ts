@@ -13,6 +13,8 @@ import { PARTS, SECTIONS, SectionId, isPartId, isSectionId } from "../sections";
 import { User } from "../types";
 import { ADMIN_PAGE } from "./admin-page";
 import { isSuperAdminEmail } from "./serialize-user";
+import { hashPassword } from "../passwords";
+import { listAuthLog } from "../auth-log";
 
 /**
  * Admin page (client, 2026-11-12): the admin opens / closes app sections for each user.
@@ -46,6 +48,16 @@ const adminUser = (user: User) => ({
   sectionAccess: user.section_access,
   partAccess: user.part_access,
 });
+
+/** GET /admin/api/auth-log - the latest sign-ins (src/auth-log.ts) */
+export async function adminAuthLog(_req: Request, res: Response) {
+  try {
+    res.json({ entries: await listAuthLog() });
+  } catch (error) {
+    console.error("Failed to list auth log", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
+}
 
 export async function adminListUsers(_req: Request, res: Response) {
   try {
@@ -85,7 +97,7 @@ export async function adminCreateUser(req: Request, res: Response) {
       id,
       email: normalizedEmail,
       // the app trims the password on login, so it is stored trimmed too
-      password: password.trim(),
+      password: hashPassword(password.trim()),
       user_name: userName?.trim() || normalizedEmail.split("@")[0],
       avatar: DEFAULT_AVATAR,
       open_categories: [],

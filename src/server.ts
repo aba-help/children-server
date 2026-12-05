@@ -4,6 +4,7 @@ import cors from "cors";
 import bodyParser from "body-parser";
 import { register } from "./routes/register";
 import { login } from "./routes/login";
+import { adminLogin, adminVerifyCode } from "./routes/admin-login";
 import { me } from "./routes/me";
 import { auth } from "./middleware/auth";
 import { initDb } from "./db";
@@ -52,6 +53,9 @@ if (process.env.ALLOW_REGISTRATION === "true") {
   app.post("/register", register);
 }
 app.post("/login", login);
+// admin page sign-in: password, then the code from the e-mail (src/routes/admin-login.ts)
+app.post("/admin/login", adminLogin);
+app.post("/admin/verify", adminVerifyCode);
 app.get("/me", auth, me);
 app.patch("/me", auth, updateUser);
 

@@ -27,3 +27,21 @@ export function verifyPassword(password: string, stored: string): boolean {
   const actual = crypto.scryptSync(password, salt, expected.length);
   return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
 }
+
+// no look-alike characters (0/O, 1/l/I)
+const LOWER = "abcdefghijkmnpqrstuvwxyz";
+const UPPER = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+const DIGITS = "23456789";
+
+/** A random 10-character password with lower and upper case letters and digits. */
+export function generatePassword(length = 10): string {
+  const all = LOWER + UPPER + DIGITS;
+  const pick = (set: string) => set[crypto.randomInt(set.length)];
+  const chars = [pick(LOWER), pick(UPPER), pick(DIGITS)];
+  while (chars.length < length) chars.push(pick(all));
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join("");
+}

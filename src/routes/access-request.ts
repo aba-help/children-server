@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { Request, Response } from "express";
 import { JWT_SECRET } from "../config/jwt";
-import { adminRecipients, mailConfigured, sendAdminMail } from "../mail";
+import { adminRecipients, mailConfigured, mailKeySet, sendAdminMail } from "../mail";
 import {
   deleteAccessRequest,
   insertAccessRequest,
@@ -137,7 +137,8 @@ export async function adminListAccessRequests(_req: Request, res: Response) {
   try {
     const requests = await listAccessRequests();
     res.json({
-      mail: { configured: mailConfigured(), recipients: adminRecipients() },
+      // canSend: mail to users works (login mails), even without an admin address
+      mail: { configured: mailConfigured(), canSend: mailKeySet(), recipients: adminRecipients() },
       requests: requests.map((request) => ({
         id: request.id,
         name: request.name,

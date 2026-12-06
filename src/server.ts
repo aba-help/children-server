@@ -4,6 +4,7 @@ import cors from "cors";
 import bodyParser from "body-parser";
 import { register } from "./routes/register";
 import { login } from "./routes/login";
+import { privacyPage } from "./routes/privacy";
 import { adminLogin, adminVerifyCode } from "./routes/admin-login";
 import { me } from "./routes/me";
 import { auth } from "./middleware/auth";
@@ -19,6 +20,7 @@ import {
   adminSetAccess,
   adminSetParts,
   superAdminOnly,
+  adminNewPassword,
 } from "./routes/admin";
 import {
   accessRequestChallenge,
@@ -53,6 +55,8 @@ if (process.env.ALLOW_REGISTRATION === "true") {
   app.post("/register", register);
 }
 app.post("/login", login);
+// «Политика обработки персональных данных», public, ru + en (?lang=en)
+app.get("/privacy", privacyPage);
 // admin page sign-in: password, then the code from the e-mail (src/routes/admin-login.ts)
 app.post("/admin/login", adminLogin);
 app.post("/admin/verify", adminVerifyCode);
@@ -66,6 +70,7 @@ app.get("/admin/api/users", auth, superAdminOnly, adminListUsers);
 app.get("/admin/api/auth-log", auth, superAdminOnly, adminAuthLog);
 app.post("/admin/api/users", auth, superAdminOnly, adminCreateUser);
 app.delete("/admin/api/users/:id", auth, superAdminOnly, adminDeleteUser);
+app.post("/admin/api/users/:id/new-password", auth, superAdminOnly, adminNewPassword);
 app.patch("/admin/api/users/:id/access", auth, superAdminOnly, adminSetAccess);
 app.patch("/admin/api/users/:id/parts", auth, superAdminOnly, adminSetParts);
 

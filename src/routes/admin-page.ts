@@ -46,6 +46,10 @@ export const ADMIN_PAGE = String.raw`<!doctype html>
   #newUser h3 { margin: 0 8px 0 0; font-size: 15px; }
   #newUser input { width: auto; flex: 1 1 180px; }
   #newUser .error { flex-basis: 100%; min-height: 0; }
+  #newUser .pwd { display: flex; gap: 6px; flex: 1 1 260px; }
+  #newUser .pwd input { flex: 1; }
+  #newUser .sendMail { display: flex; gap: 6px; align-items: center; font-size: 14px; white-space: nowrap; }
+  #newUser .sendMail.off { color: #9ca3af; }
   button.danger { color: #B4344E; border-color: #F1C6CF; }
   .hidden { display: none !important; }
   tr.parts td { text-align: left; white-space: normal; background: #FBFDFC; }
@@ -102,8 +106,12 @@ export const ADMIN_PAGE = String.raw`<!doctype html>
     <form id="newUser" class="card">
       <h3>Новый пользователь</h3>
       <input id="newEmail" type="email" placeholder="Email" autocomplete="off" required>
-      <input id="newPassword" type="text" placeholder="Пароль" autocomplete="off" required>
+      <span class="pwd">
+        <input id="newPassword" type="text" placeholder="Пароль" autocomplete="off" required>
+        <button type="button" id="genPassword" title="Сгенерировать надёжный пароль из 10 символов">сгенерировать</button>
+      </span>
       <input id="newName" type="text" placeholder="Имя (необязательно)" autocomplete="off">
+      <label class="sendMail" id="sendMailLabel"><input type="checkbox" id="sendMail"> отправить логин и пароль на почту</label>
       <button class="primary" type="submit">Создать</button>
       <div id="newUserError" class="error"></div>
     </form>
@@ -144,6 +152,39 @@ export const ADMIN_PAGE = String.raw`<!doctype html>
   }
 
   function setStatus(text) { $("status").textContent = text || ""; }
+
+  // a random 10-character password: lower and upper case letters and digits, no look-alikes
+  function generatePassword() {
+    var lower = "abcdefghijkmnpqrstuvwxyz", upper = "ABCDEFGHJKLMNPQRSTUVWXYZ", digits = "23456789";
+    var all = lower + upper + digits;
+    function pick(set) {
+      var buf = new Uint32Array(1), limit = Math.floor(4294967296 / set.length) * set.length;
+      do { crypto.getRandomValues(buf); } while (buf[0] >= limit);
+      return set[buf[0] % set.length];
+    }
+    var chars = [pick(lower), pick(upper), pick(digits)];
+    while (chars.length < 10) chars.push(pick(all));
+    for (var i = chars.length - 1; i > 0; i--) {
+      var r = new Uint32Array(1); crypto.getRandomValues(r);
+      var j = r[0] % (i + 1), t = chars[i]; chars[i] = chars[j]; chars[j] = t;
+    }
+    return chars.join("");
+  }
+
+  // login mails to users need a mail service on the server (SMTP_* in .env)
+  function canMail() { return !!(mail && mail.canSend); }
+  function renderMailOption() {
+    var box = $("sendMail");
+    box.disabled = !canMail();
+    if (!canMail()) box.checked = false;
+    $("sendMailLabel").classList.toggle("off", !canMail());
+    $("sendMailLabel").title = canMail() ? "" : "Почта для отправки писем ещё не подключена на сервере";
+  }
+  function mailResult(data) {
+    if (data.mailed) return " Письмо с логином и паролем отправлено.";
+    if (data.mailError) return " Письмо не ушло: " + data.mailError;
+    return "";
+  }
 
   function api(method, path, body) {
     return fetch(path, {
@@ -222,6 +263,10 @@ export const ADMIN_PAGE = String.raw`<!doctype html>
         more.addEventListener("click", function () { expanded[u.id] = !expanded[u.id]; render(); });
         actions.appendChild(more);
         actions.appendChild(document.createTextNode(" "));
+        var pwd = el("button", { type: "button", title: "Новый случайный пароль; старый перестанет работать" }, "новый пароль");
+        pwd.addEventListener("click", function () { newPassword(u); });
+        actions.appendChild(pwd);
+        actions.appendChild(document.createTextNode(" "));
         var del = el("button", { type: "button", "class": "danger" }, "удалить");
         del.addEventListener("click", function () { removeUser(u); });
         actions.appendChild(del);
@@ -249,7 +294,9 @@ export const ADMIN_PAGE = String.raw`<!doctype html>
       var whole = !!u.sectionAccess[s.id];
       group.appendChild(el("div", { "class": "note" }, whole
         ? "Открыт весь раздел. Чтобы открыть только часть, снимите галочку раздела в таблице."
-        : "Без галочки в каждом списке открыто только первое видео."));
+        : s.id === "umnyashki"
+          ? "Без галочки Видео-инструкции неактивны."
+          : "Без галочки в каждом списке открыто только первое видео."));
       parts.filter(function (p) { return p.section === s.id; }).forEach(function (p) {
         var label = el("label", { "class": p.parent ? "child" : "" });
         var box = el("input", { type: "checkbox" });
@@ -300,6 +347,16 @@ export const ADMIN_PAGE = String.raw`<!doctype html>
         render(); // back to the saved state
         setStatus("Не сохранилось: " + err.message);
       });
+  }
+
+  function newPassword(user) {
+    var send = canMail();
+    if (!confirm("Сделать новый пароль для " + user.email + "? Старый перестанет работать." +
+      (send ? " Логин и новый пароль уйдут ему на почту." : ""))) return;
+    setStatus("Меняю пароль…");
+    api("POST", "/admin/api/users/" + encodeURIComponent(user.id) + "/new-password", { sendMail: send })
+      .then(function (data) { setStatus("Новый пароль для " + user.email + ": " + data.password + "." + mailResult(data)); })
+      .catch(function (err) { if (err.message !== "auth") setStatus("Не получилось: " + err.message); });
   }
 
   function removeUser(user) {
@@ -365,8 +422,9 @@ export const ADMIN_PAGE = String.raw`<!doctype html>
         create.addEventListener("click", function () {
           $("newEmail").value = r.email;
           $("newName").value = r.name;
-          $("newPassword").focus();
-          setStatus("Придумайте пароль и нажмите «Создать», потом отметьте разделы.");
+          $("newPassword").value = generatePassword();
+          $("newName").focus();
+          setStatus("Пароль сгенерирован. Нажмите «Создать», потом отметьте разделы.");
         });
         actions.appendChild(create);
         actions.appendChild(document.createTextNode(" "));
@@ -406,6 +464,8 @@ export const ADMIN_PAGE = String.raw`<!doctype html>
         users = results[1].users;
         requests = results[2].requests || [];
         mail = results[2].mail || null;
+        renderMailOption();
+        if (canMail() && !$("sendMail").dataset.touched) $("sendMail").checked = true;
         renderRequests();
         $("login").classList.add("hidden");
         $("admin").classList.remove("hidden");
@@ -501,18 +561,21 @@ export const ADMIN_PAGE = String.raw`<!doctype html>
     api("POST", "/admin/api/users", {
       email: $("newEmail").value.trim(),
       password: $("newPassword").value,
-      userName: $("newName").value.trim() || undefined
+      userName: $("newName").value.trim() || undefined,
+      sendMail: canMail() && $("sendMail").checked
     }).then(function (data) {
       users = [data.user].concat(users);
       $("newEmail").value = ""; $("newPassword").value = ""; $("newName").value = "";
       render();
       renderRequests();
-      setStatus("Создан: " + data.user.email + ". Отметьте ему разделы.");
+      setStatus("Создан: " + data.user.email + ". Отметьте ему разделы." + mailResult(data));
     }).catch(function (err) {
       if (err.message !== "auth") $("newUserError").textContent = err.message;
     });
   });
 
+  $("genPassword").addEventListener("click", function () { $("newPassword").value = generatePassword(); });
+  $("sendMail").addEventListener("change", function () { $("sendMail").dataset.touched = "1"; });
   $("logout").addEventListener("click", function () { signOut(""); });
   $("search").addEventListener("input", render);
   $("showDone").addEventListener("change", renderRequests);

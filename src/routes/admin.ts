@@ -13,7 +13,9 @@ import { PARTS, SECTIONS, SectionId, isPartId, isSectionId } from "../sections";
 import { User } from "../types";
 import { ADMIN_PAGE } from "./admin-page";
 import { isSuperAdminEmail } from "./serialize-user";
-import { hashPassword } from "../passwords";
+import { generatePassword, hashPassword } from "../passwords";
+import { sendCredentialsMail } from "../credentials-mail";
+import { query } from "../db";
 import { listAuthLog } from "../auth-log";
 
 /**
@@ -75,12 +77,22 @@ export async function adminListUsers(_req: Request, res: Response) {
 
 const DEFAULT_AVATAR = "https://cdn-icons-png.flaticon.com/512/3135/3135715.png";
 
+/** Sends the login mail; the result goes to the admin page, a failure never undoes the change. */
+async function mailCredentials(email: string, password: string, name?: string | null) {
+  try {
+    return { mailed: await sendCredentialsMail(email, password, name) };
+  } catch (error) {
+    console.error("Failed to send the credentials mail", error);
+    return { mailed: false, mailError: String((error as Error)?.message ?? error).slice(0, 300) };
+  }
+}
+
 /**
- * POST /admin/api/users  { email, password, userName? } - a new account, no section open
- * (same as `npm run create-user`).
+ * POST /admin/api/users  { email, password, userName?, sendMail? } - a new account, no section open
+ * (same as `npm run create-user`). sendMail: the login and the password go to the user's e-mail.
  */
 export async function adminCreateUser(req: Request, res: Response) {
-  const { email, password, userName } = req.body ?? {};
+  const { email, password, userName, sendMail } = req.body ?? {};
   if (typeof email !== "string" || !email.trim() || !email.includes("@")) {
     return res.status(400).json({ message: "Укажите email" });
   }
@@ -108,8 +120,9 @@ export async function adminCreateUser(req: Request, res: Response) {
       purchased_stages: [],
       created_at: new Date().toISOString(),
     });
-    const created = await findUserById(id);
-    res.status(201).json({ user: adminUser(created as User) });
+    const created = (await findUserById(id)) as User;
+    const mail = sendMail === true ? await mailCredentials(created.email, password.trim(), created.user_name) : {};
+    res.status(201).json({ user: adminUser(created), ...mail });
   } catch (error) {
     console.error("Failed to create user", error);
     res.status(500).json({ message: "Internal server error" });
@@ -182,6 +195,27 @@ export async function adminSetParts(req: Request, res: Response) {
     res.json({ user: adminUser(updated) });
   } catch (error) {
     console.error("Failed to set part access", error);
+    res.status(500).json({ message: "Internal server error" });
+  }
+}
+
+/**
+ * POST /admin/api/users/:id/new-password  { sendMail? } - a new random password for the user
+ * (the old one stops working); it is returned to the admin page and, with sendMail, mailed.
+ */
+export async function adminNewPassword(req: Request, res: Response) {
+  try {
+    const user = await findUserById(req.params.id);
+    if (!user) return res.status(404).json({ message: "Пользователь не найден" });
+    if (isSuperAdminEmail(user.email)) {
+      return res.status(400).json({ message: "Пароль суперадмина здесь не меняется" });
+    }
+    const password = generatePassword();
+    await query("UPDATE users SET password = $1 WHERE id = $2", [hashPassword(password), user.id]);
+    const mail = req.body?.sendMail === true ? await mailCredentials(user.email, password, user.user_name) : {};
+    res.json({ password, ...mail });
+  } catch (error) {
+    console.error("Failed to set a new password", error);
     res.status(500).json({ message: "Internal server error" });
   }
 }
